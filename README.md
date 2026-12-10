@@ -97,7 +97,7 @@ Install the Qt6 / KDE Frameworks 6 build dependencies for your distro:
     qt6-base-devel qt6-wayland-devel qt6-declarative-devel \
     qt6-svg-devel qt6-multimedia-devel qt6-tools-devel qt6-tools-linguist \
     layer-shell-qt6-devel kf6-kwindowsystem-devel libevdev-devel \
-    pulseaudio-utils kscreen6 spectacle kf6-kconfig-tools kf6-kservice-tools python3 python3-dbus-python
+    pulseaudio-utils kscreen6 spectacle kf6-kconfig kf6-kservice python3 python3-dbus-python
   ```
 
 Then build and install locally (`~/.local`) or system-wide (`/usr`):
