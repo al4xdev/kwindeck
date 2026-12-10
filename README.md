@@ -71,22 +71,49 @@ Before uninstalling via `pacman`/`yay`, restore your original KDE shortcuts:
 kwindeck-setup-shortcuts --restore
 ```
 
-### Manual Build (Arch Linux + KDE Plasma 6 Wayland)
+### Manual Build (Any KDE Plasma 6 Wayland Distro)
+
+Install the Qt6 / KDE Frameworks 6 build dependencies for your distro:
+
+- **Fedora KDE:**
+  ```bash
+  sudo dnf install cmake ninja-build gcc-c++ pkgconf-pkg-config \
+    qt6-qtbase-devel qt6-qtwayland-devel qt6-qtdeclarative-devel \
+    qt6-qtsvg-devel qt6-qtmultimedia-devel qt6-qttools-devel qt6-linguist \
+    layer-shell-qt-devel kf6-kwindowsystem-devel libevdev-devel \
+    pulseaudio-utils kscreen spectacle kf6-kconfig kf6-kservice python3 python3-dbus
+  ```
+- **Debian 13 (Trixie) / Ubuntu 25.04+ / Kubuntu / KDE Neon:**
+  ```bash
+  sudo apt install cmake ninja-build g++ pkg-config \
+    qt6-base-dev qt6-wayland-dev qt6-declarative-dev \
+    qt6-svg-dev qt6-multimedia-dev qt6-tools-dev qt6-l10n-tools \
+    liblayershellqtinterface-dev libkf6windowsystem-dev libevdev-dev \
+    pulseaudio-utils kscreen kde-spectacle libkf6config-bin libkf6service-bin python3 python3-dbus
+  ```
+- **openSUSE Tumbleweed:**
+  ```bash
+  sudo zypper install cmake ninja gcc-c++ pkgconf-pkg-config \
+    qt6-base-devel qt6-wayland-devel qt6-declarative-devel \
+    qt6-svg-devel qt6-multimedia-devel qt6-tools-devel qt6-tools-linguist \
+    layer-shell-qt6-devel kf6-kwindowsystem-devel libevdev-devel \
+    pulseaudio-utils kscreen6 spectacle kf6-kconfig-tools kf6-kservice-tools python3 python3-dbus-python
+  ```
+
+Then build and install locally (`~/.local`) or system-wide (`/usr`):
 
 ```bash
-./scripts/install.sh
-```
-
-Or standard CMake (FHS):
-
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local" \
   -DCMAKE_SKIP_INSTALL_RPATH=ON -DKWINDECK_DEV_SOURCE_FALLBACK=OFF
 cmake --build build
-sudo cmake --install build
+cmake --install build
+kwindeck-setup-shortcuts
+systemctl --user enable --now kwindeck.service
 ```
 
 ### Uninstall (local install)
+
+Restores your original KDE shortcuts and removes all installed files:
 
 ```bash
 ./scripts/uninstall.sh

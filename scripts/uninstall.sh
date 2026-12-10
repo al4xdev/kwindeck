@@ -35,5 +35,5 @@ for f in \
   fi
 done
 
-systemctl --user daemon-reload
+systemctl --user daemon-reload 2>/dev/null || true
 echo "KWinDeck uninstalled (files moved to $BACKUP_DIR)."

@@ -14,7 +14,8 @@ defaults:
     shell: bash
 
 jobs:
-  build-and-package:
+  arch-linux:
+    name: Arch Linux (AUR + pacman lifecycle)
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -43,7 +44,8 @@ jobs:
             scripts/kwindeck-gamemode-startup \
             scripts/install.sh \
             scripts/uninstall.sh \
-            tests/test-pacman-and-shortcuts.sh
+            tests/test-pacman-and-shortcuts.sh \
+            tests/test-local-install-uninstall.sh
           python3 -m py_compile \
             scripts/kwindeck-setup-shortcuts \
             voice-dj/dj_agent.py
@@ -108,3 +110,80 @@ jobs:
           set -euo pipefail
           pkg=(/tmp/aur-test/kwindeck-git-*.pkg.tar.zst)
           bash tests/test-pacman-and-shortcuts.sh "${pkg[0]}"
+
+  fedora-kde:
+    name: Fedora KDE (build + install/reversal test)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+      options: --user root
+
+    steps:
+      - name: Install Fedora KDE Plasma 6 build and runtime dependencies
+        run: |
+          dnf install -y \
+            git cmake ninja-build gcc-c++ pkgconf-pkg-config \
+            qt6-qtbase-devel qt6-qtwayland-devel qt6-qtdeclarative-devel \
+            qt6-qtsvg-devel qt6-qtmultimedia-devel qt6-qttools-devel qt6-linguist \
+            layer-shell-qt-devel kf6-kwindowsystem-devel libevdev-devel \
+            pulseaudio-utils kf6-kconfig kf6-kservice python3 python3-dbus
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, install, and test shortcut backup/restore + uninstall reversal
+        run: |
+          set -euo pipefail
+          HOME="$(mktemp -d)" bash tests/test-local-install-uninstall.sh
+
+  debian-ubuntu-kde:
+    name: Debian / Ubuntu KDE (build + install/reversal test)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --user root
+
+    steps:
+      - name: Install Debian/Ubuntu Plasma 6 build and runtime dependencies
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git cmake ninja-build g++ pkg-config \
+            qt6-base-dev qt6-wayland-dev qt6-declarative-dev \
+            qt6-svg-dev qt6-multimedia-dev qt6-tools-dev qt6-l10n-tools \
+            liblayershellqtinterface-dev libkf6windowsystem-dev libevdev-dev \
+            pulseaudio-utils libkf6config-bin libkf6service-bin python3 python3-dbus
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, install, and test shortcut backup/restore + uninstall reversal
+        run: |
+          set -euo pipefail
+          HOME="$(mktemp -d)" bash tests/test-local-install-uninstall.sh
+
+  opensuse-kde:
+    name: openSUSE Tumbleweed KDE (build + install/reversal test)
+    runs-on: ubuntu-latest
+    container:
+      image: opensuse/tumbleweed
+      options: --user root
+
+    steps:
+      - name: Install openSUSE Tumbleweed Plasma 6 build and runtime dependencies
+        run: |
+          zypper --non-interactive install --no-recommends \
+            git cmake ninja gcc-c++ pkgconf-pkg-config \
+            qt6-base-devel qt6-wayland-devel qt6-declarative-devel \
+            qt6-svg-devel qt6-multimedia-devel qt6-tools-devel qt6-tools-linguist \
+            layer-shell-qt6-devel kf6-kwindowsystem-devel libevdev-devel \
+            pulseaudio-utils kf6-kconfig-tools kf6-kservice-tools python3 python3-dbus-python
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, install, and test shortcut backup/restore + uninstall reversal
+        run: |
+          set -euo pipefail
+          HOME="$(mktemp -d)" bash tests/test-local-install-uninstall.sh
