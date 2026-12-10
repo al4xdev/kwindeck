@@ -1,0 +1,15 @@
+[Unit]
+Description=KWinDeck (Console Dashboard & Quick Panel for KDE Plasma 6 Wayland)
+ConditionEnvironment=WAYLAND_DISPLAY
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@KWINDECK_INSTALL_BINDIR@/kwindeck
+Restart=on-failure
+RestartSec=2
+Environment=QT_QPA_PLATFORM=wayland
+
+[Install]
+WantedBy=graphical-session.target

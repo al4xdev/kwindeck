@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=KWinDeck Quick Panel
+Comment=Toggle KWinDeck quick panel (audio, media, display, telemetry)
+Exec=@KWINDECK_INSTALL_BINDIR@/kwindeck --toggle-quick
+Icon=audio-volume-high
+Terminal=false
+Type=Application
+NoDisplay=true

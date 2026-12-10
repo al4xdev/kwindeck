@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+KWINDECK_BIN="$(command -v kwindeck || echo "$HOME/.local/bin/kwindeck")"
+IPC_SOCK="${XDG_RUNTIME_DIR:-/tmp/kwindeck-runtime-$(id -u)}/kwindeck/ipc.sock"
+
+systemctl --user stop --no-block plasma-plasmashell.service || true
+systemctl --user start kwindeck.service
+
+for _ in $(seq 1 40); do
+  if [[ -S "$IPC_SOCK" ]]; then
+    break
+  fi
+  sleep 0.05
+done
+
+"$KWINDECK_BIN" --show-dashboard >/dev/null 2>&1 &

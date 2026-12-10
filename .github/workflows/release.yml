@@ -1,0 +1,116 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-pkg:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --user root
+
+    steps:
+      - name: Install Arch Linux build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja git qt6-tools \
+            qt6-base qt6-wayland qt6-declarative qt6-svg qt6-multimedia \
+            layer-shell-qt kwindowsystem libevdev \
+            libpulse pipewire-pulse libkscreen spectacle \
+            kconfig kservice python python-dbus
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build Arch package
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$PWD"
+          useradd -m -s /bin/bash builder || true
+          rm -rf /tmp/aur-src /tmp/aur-release
+          git init --bare /tmp/aur-src
+          git push /tmp/aur-src HEAD:refs/heads/main --tags
+          git -C /tmp/aur-src symbolic-ref HEAD refs/heads/main
+          mkdir -p /tmp/aur-release
+          cp packaging/aur/PKGBUILD packaging/aur/kwindeck-git.install /tmp/aur-release/
+          sed -i "s|git+https://github.com/al4xdev/kwindeck.git|git+file:///tmp/aur-src|g" /tmp/aur-release/PKGBUILD
+          chown -R builder:builder /tmp/aur-src /tmp/aur-release
+          printf 'OPTIONS+=(!debug)\n' >> /etc/makepkg.conf
+          su - builder -c "cd /tmp/aur-release && makepkg --noconfirm"
+          mkdir -p dist
+          cp /tmp/aur-release/kwindeck-git-*.pkg.tar.zst dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/kwindeck-git-*.pkg.tar.zst
+
+  aur-publish:
+    needs: build-pkg
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --user root
+
+    steps:
+      - name: Install git and openssh
+        run: pacman -Syu --noconfirm --needed git openssh
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push PKGBUILD and .SRCINFO to AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AUR_SSH_PRIVATE_KEY:-}" ]]; then
+            echo "AUR_SSH_PRIVATE_KEY secret not set; skipping AUR publish."
+            exit 0
+          fi
+          useradd -m -s /bin/bash builder || true
+          mkdir -p /home/builder/.ssh
+          chmod 700 /home/builder/.ssh
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > /home/builder/.ssh/aur
+          chmod 600 /home/builder/.ssh/aur
+          printf '%s\n' \
+            'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' \
+            > /home/builder/.ssh/known_hosts
+          chown -R builder:builder /home/builder/.ssh
+          WORKSPACE_DIR="$PWD" su - builder --whitelist-environment=GITHUB_REF_NAME,WORKSPACE_DIR <<'EOF'
+            set -euo pipefail
+            export GIT_SSH_COMMAND='ssh -i /home/builder/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes'
+            git config --global user.name 'al4xdev'
+            git config --global user.email 'al4xdev@users.noreply.github.com'
+            git clone ssh://aur@aur.archlinux.org/kwindeck-git.git /tmp/aur-repo
+            cd /tmp/aur-repo
+            git checkout -B master
+            cp "$WORKSPACE_DIR/packaging/aur/PKGBUILD" "$WORKSPACE_DIR/packaging/aur/kwindeck-git.install" .
+            makepkg -od --noconfirm
+            makepkg --printsrcinfo > .SRCINFO
+            git add PKGBUILD kwindeck-git.install .SRCINFO
+            if ! git diff --cached --quiet; then
+              git commit -m "Update kwindeck-git for ${GITHUB_REF_NAME}"
+              git push -u origin master
+            fi
+          EOF

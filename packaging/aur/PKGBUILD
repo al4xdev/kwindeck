@@ -1,0 +1,73 @@
+# Maintainer: Alexsandro <al4xdev@users.noreply.github.com>
+pkgname=kwindeck-git
+pkgver=0.0.0.r0.g0000000
+pkgrel=1
+pkgdesc="Native console dashboard and quick panel overlay for KDE Plasma 6 Wayland (KWin)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/al4xdev/kwindeck"
+license=('MIT')
+depends=(
+  'bash'
+  'glibc'
+  'kconfig'
+  'kservice'
+  'kwindowsystem'
+  'layer-shell-qt'
+  'libevdev'
+  'libgcc'
+  'libkscreen'
+  'libpulse'
+  'libstdc++'
+  'pulse-native-provider'
+  'python'
+  'python-dbus'
+  'qt6-base'
+  'qt6-declarative'
+  'qt6-multimedia'
+  'qt6-svg'
+  'qt6-wayland'
+  'spectacle'
+)
+makedepends=(
+  'cmake'
+  'git'
+  'ninja'
+  'qt6-tools'
+)
+optdepends=(
+  'steam: launch Steam library games and track achievements'
+  'power-profiles-daemon: switch system power profiles from Quick Panel'
+  'nvidia-utils: NVIDIA GPU telemetry via nvidia-smi'
+  'pipewire-audio: microphone recording for Voice DJ (pw-record)'
+  'uv: optional AI Voice DJ integration'
+  'mpv: media playback backend for Voice DJ'
+)
+provides=('kwindeck')
+conflicts=('kwindeck')
+install=kwindeck-git.install
+source=("${pkgname}::git+https://github.com/al4xdev/kwindeck.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/$pkgname"
+  if git describe --long --tags --abbrev=7 >/dev/null 2>&1; then
+    git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  else
+    printf "0.0.0.r%s.g%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  fi
+}
+
+build() {
+  cmake -S "$srcdir/$pkgname" -B "$srcdir/build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_SKIP_INSTALL_RPATH=ON \
+    -DKWINDECK_DEV_SOURCE_FALLBACK=OFF \
+    -DKWINDECK_LICENSE_DIR="share/licenses/${pkgname}" \
+    -Wno-dev
+  cmake --build "$srcdir/build"
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+}

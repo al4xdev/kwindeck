@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=KWinDeck Toggle Gamer Mode
+Comment=Toggle between KDE Plasma desktop and KWinDeck console mode
+Exec=@KWINDECK_INSTALL_BINDIR@/kwindeck-toggle-gamemode
+Icon=applications-games
+Terminal=false
+Type=Application
+NoDisplay=true

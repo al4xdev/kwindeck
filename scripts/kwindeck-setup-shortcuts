@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+try:
+    import dbus
+except ImportError:
+    dbus = None
+
+
+KWIN_ENTRIES = [
+    ("Walk Through Windows", ["kwin", "Walk Through Windows", "KWin", "Walk Through Windows"]),
+    ("Grid View", ["kwin", "Grid View", "KWin", "Toggle Grid View"]),
+]
+
+KWINDECK_SHORTCUTS = [
+    ("kwindeck-dashboard.desktop", ["kwindeck-dashboard.desktop", "_launch", "KWinDeck Dashboard", "Activate"]),
+    ("kwindeck-quick.desktop", ["kwindeck-quick.desktop", "_launch", "KWinDeck Quick Panel", "Activate"]),
+    ("kwindeck-toggle-gamemode.desktop", ["kwindeck-toggle-gamemode.desktop", "_launch", "KWinDeck Toggle Gamer Mode", "Activate"]),
+]
+
+QT_META = 0x10000000
+QT_ALT = 0x08000000
+KEY_TAB = 0x01000001
+KEY_G = ord("G")
+
+KWIN_DEFAULTS = {
+    "Walk Through Windows": (
+        "Alt+Tab\\tMeta+Tab,Alt+Tab\\tMeta+Tab,Walk Through Windows",
+        [QT_ALT | KEY_TAB, QT_META | KEY_TAB],
+    ),
+    "Grid View": (
+        "Meta+G,Meta+G,Toggle Grid View",
+        [QT_META | KEY_G],
+    ),
+}
+
+
+def backup_file_path() -> Path:
+    cfg = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "kwindeck"
+    return cfg / "shortcuts-backup.json"
+
+
+def read_kconfig_key(group: str, key: str) -> str:
+    res = subprocess.run(
+        ["kreadconfig6", "--file", "kglobalshortcutsrc", "--group", group, "--key", key],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return res.stdout.rstrip("\r\n")
+
+
+def get_kglobalaccel():
+    if dbus is None:
+        print("Warning: python-dbus is not installed; skipping live KGlobalAccel D-Bus calls.", file=sys.stderr)
+        return None
+    try:
+        bus = dbus.SessionBus()
+        obj = bus.get_object("org.kde.kglobalaccel", "/kglobalaccel")
+        return dbus.Interface(obj, "org.kde.KGlobalAccel")
+    except dbus.DBusException as exc:
+        print(f"Warning: could not connect to KDE KGlobalAccel via D-Bus ({exc}).", file=sys.stderr)
+        return None
+
+
+def save_backup_if_missing(iface) -> None:
+    path = backup_file_path()
+    if path.exists():
+        return
+
+    data: dict[str, dict[str, object]] = {"kwin": {}}
+    for key, comp_id in KWIN_ENTRIES:
+        raw_val = read_kconfig_key("kwin", key)
+        live_keys: list[int] | None = None
+        if iface is not None and dbus is not None:
+            try:
+                live_keys = [int(k) for k in iface.shortcut(dbus.Array(comp_id, signature="s"))]
+            except dbus.DBusException:
+                live_keys = None
+        data["kwin"][key] = {
+            "config": raw_val,
+            "keys": live_keys,
+        }
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    os.chmod(path, 0o600)
+    print(f"Saved original KDE shortcuts backup to {path}")
+
+
+def register_shortcuts() -> None:
+    iface = get_kglobalaccel()
+    save_backup_if_missing(iface)
+
+    subprocess.run(
+        [
+            "kwriteconfig6", "--file", "kglobalshortcutsrc",
+            "--group", "kwin", "--key", "Walk Through Windows",
+            "Alt+Tab,Alt+Tab\\tMeta+Tab,Walk Through Windows",
+        ],
+        check=False,
+    )
+    subprocess.run(
+        [
+            "kwriteconfig6", "--file", "kglobalshortcutsrc",
+            "--group", "kwin", "--key", "Grid View",
+            "none,Meta+G,Toggle Grid View",
+        ],
+        check=False,
+    )
+    subprocess.run(
+        [
+            "kwriteconfig6", "--file", "kglobalshortcutsrc",
+            "--group", "services", "--group", "kwindeck-dashboard.desktop",
+            "--key", "_launch", "Meta+Tab",
+        ],
+        check=False,
+    )
+    subprocess.run(
+        [
+            "kwriteconfig6", "--file", "kglobalshortcutsrc",
+            "--group", "services", "--group", "kwindeck-quick.desktop",
+            "--key", "_launch", "Meta+G",
+        ],
+        check=False,
+    )
+    subprocess.run(
+        [
+            "kwriteconfig6", "--file", "kglobalshortcutsrc",
+            "--group", "services", "--group", "kwindeck-toggle-gamemode.desktop",
+            "--key", "_launch", "Meta+Alt+G",
+        ],
+        check=False,
+    )
+    subprocess.run(
+        ["kbuildsycoca6", "--noincremental"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+    if iface is None or dbus is None:
+        print("Shortcuts written to kglobalshortcutsrc. Log in to KDE Plasma 6 to activate them.")
+        return
+
+    try:
+        iface.setForeignShortcut(
+            dbus.Array(["kwin", "Walk Through Windows", "KWin", "Walk Through Windows"], signature="s"),
+            dbus.Array([QT_ALT | KEY_TAB], signature="i"),
+        )
+        iface.setForeignShortcut(
+            dbus.Array(["kwin", "Grid View", "KWin", "Toggle Grid View"], signature="s"),
+            dbus.Array([], signature="i"),
+        )
+
+        shortcuts = [
+            (KWINDECK_SHORTCUTS[0][1], [QT_META | KEY_TAB]),
+            (KWINDECK_SHORTCUTS[1][1], [QT_META | KEY_G]),
+            (KWINDECK_SHORTCUTS[2][1], [QT_META | QT_ALT | KEY_G]),
+        ]
+
+        for comp_id, keys in shortcuts:
+            try:
+                iface.doRegister(dbus.Array(comp_id, signature="s"))
+            except dbus.DBusException:
+                pass
+            iface.setShortcut(
+                dbus.Array(comp_id, signature="s"),
+                dbus.Array(keys, signature="i"),
+                dbus.UInt32(2 | 4),
+            )
+    except dbus.DBusException as exc:
+        print(f"Warning: failed to update live KGlobalAccel shortcuts ({exc}).", file=sys.stderr)
+        return
+
+    print("KDE KGlobalAccel shortcuts registered:")
+    print("  Super + Tab     -> KWinDeck Dashboard")
+    print("  Super + G       -> KWinDeck Quick Panel")
+    print("  Super + Alt + G -> KWinDeck Toggle Gamer Mode")
+
+
+def restore_shortcuts() -> None:
+    iface = get_kglobalaccel()
+
+    for desktop_id, comp_id in KWINDECK_SHORTCUTS:
+        if iface is not None and dbus is not None:
+            try:
+                iface.setShortcut(
+                    dbus.Array(comp_id, signature="s"),
+                    dbus.Array([], signature="i"),
+                    dbus.UInt32(2 | 4),
+                )
+            except dbus.DBusException:
+                pass
+        subprocess.run(
+            [
+                "kwriteconfig6", "--file", "kglobalshortcutsrc",
+                "--group", "services", "--group", desktop_id,
+                "--key", "_launch", "--delete",
+            ],
+            check=False,
+        )
+
+    path = backup_file_path()
+    if path.exists():
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8")).get("kwin", {})
+        except Exception:
+            saved = {}
+        for key, comp_id in KWIN_ENTRIES:
+            entry = saved.get(key, {})
+            cfg_val = entry.get("config", "")
+            raw_keys = entry.get("keys")
+            default_cfg, default_keys = KWIN_DEFAULTS[key]
+            if cfg_val:
+                subprocess.run(
+                    [
+                        "kwriteconfig6", "--file", "kglobalshortcutsrc",
+                        "--group", "kwin", "--key", key, cfg_val,
+                    ],
+                    check=False,
+                )
+            else:
+                subprocess.run(
+                    [
+                        "kwriteconfig6", "--file", "kglobalshortcutsrc",
+                        "--group", "kwin", "--key", key, default_cfg,
+                    ],
+                    check=False,
+                )
+            if iface is not None and dbus is not None:
+                keys = default_keys if raw_keys is None else [int(k) for k in raw_keys]
+                try:
+                    iface.setForeignShortcut(
+                        dbus.Array(comp_id, signature="s"),
+                        dbus.Array(keys, signature="i"),
+                    )
+                except dbus.DBusException:
+                    pass
+        path.unlink(missing_ok=True)
+        print("Restored original KDE shortcuts from backup.")
+    else:
+        for key, comp_id in KWIN_ENTRIES:
+            cfg_val, keys = KWIN_DEFAULTS[key]
+            subprocess.run(
+                [
+                    "kwriteconfig6", "--file", "kglobalshortcutsrc",
+                    "--group", "kwin", "--key", key, cfg_val,
+                ],
+                check=False,
+            )
+            if iface is not None and dbus is not None:
+                try:
+                    iface.setForeignShortcut(
+                        dbus.Array(comp_id, signature="s"),
+                        dbus.Array(keys, signature="i"),
+                    )
+                except dbus.DBusException:
+                    pass
+        print("Restored default KDE Plasma 6 shortcuts (no backup file found).")
+
+    subprocess.run(
+        ["kbuildsycoca6", "--noincremental"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
+def find_autostart_template() -> Path | None:
+    data_dirs: list[Path] = []
+    xdg_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    data_dirs.append(xdg_home)
+    for d in os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share").split(":"):
+        if d:
+            data_dirs.append(Path(d))
+    for base in data_dirs:
+        candidate = base / "kwindeck/autostart/kwindeck-gamemode.desktop"
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def configure_autostart(enable: bool) -> None:
+    autostart_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "autostart"
+    dst = autostart_dir / "kwindeck-gamemode.desktop"
+    if not enable:
+        if dst.exists() or dst.is_symlink():
+            dst.unlink()
+            print(f"Gamer Mode autostart disabled (removed {dst}).")
+        else:
+            print("Gamer Mode autostart was already disabled.")
+        return
+
+    src = find_autostart_template()
+    if not src:
+        print("Error: kwindeck-gamemode.desktop template not found in XDG data directories.")
+        return
+    autostart_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src, dst)
+    print(f"Gamer Mode autostart enabled: {dst}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Configure or restore KWinDeck KDE shortcuts and optional Gamer Mode autostart.")
+    parser.add_argument("--enable-autostart", action="store_true", help="Enable boot directly into KWinDeck Gamer Mode")
+    parser.add_argument("--disable-autostart", action="store_true", help="Disable Gamer Mode autostart")
+    parser.add_argument("--restore", action="store_true", help="Restore original KDE shortcuts and remove KWinDeck bindings")
+    args = parser.parse_args()
+
+    if args.restore:
+        restore_shortcuts()
+        configure_autostart(False)
+        return
+
+    register_shortcuts()
+    if args.enable_autostart:
+        configure_autostart(True)
+    elif args.disable_autostart:
+        configure_autostart(False)
+
+
+if __name__ == "__main__":
+    main()

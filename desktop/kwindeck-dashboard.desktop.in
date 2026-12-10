@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=KWinDeck Dashboard
+Comment=Toggle KWinDeck console dashboard overlay
+Exec=@KWINDECK_INSTALL_BINDIR@/kwindeck --toggle-dashboard
+Icon=applications-games
+Terminal=false
+Type=Application
+NoDisplay=true

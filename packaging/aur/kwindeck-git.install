@@ -1,0 +1,30 @@
+post_install() {
+  cat <<'EOF'
+==> KWinDeck installed.
+==> Register KDE Plasma 6 global shortcuts (Super+Tab, Super+G, Super+Alt+G)
+    (automatically backs up your existing shortcuts; run --restore before uninstalling):
+      kwindeck-setup-shortcuts
+==> Enable and start the user service:
+      systemctl --user enable --now kwindeck.service
+==> Optional: boot directly into Gamer Mode (without plasmashell):
+      kwindeck-setup-shortcuts --enable-autostart
+EOF
+}
+
+post_upgrade() {
+  cat <<'EOF'
+==> Reload the systemd user daemon and restart KWinDeck if running:
+      systemctl --user daemon-reload
+      systemctl --user try-restart kwindeck.service
+EOF
+}
+
+post_remove() {
+  cat <<'EOF'
+==> Disable the user service if it was enabled:
+      systemctl --user disable --now kwindeck.service
+==> If you did not run 'kwindeck-setup-shortcuts --restore' before removing,
+    you can reset KWin shortcuts in KDE System Settings -> Keyboard -> Shortcuts
+    and remove ~/.config/autostart/kwindeck-gamemode.desktop if present.
+EOF
+}

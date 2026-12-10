@@ -1,0 +1,5 @@
+build/
+.dumps/
+voice-dj/.venv/
+__pycache__/
+*.pyc

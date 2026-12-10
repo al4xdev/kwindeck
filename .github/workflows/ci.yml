@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-and-package:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+      options: --user root
+
+    steps:
+      - name: Install Arch Linux build and check dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            cmake ninja git qt6-tools \
+            qt6-base qt6-wayland qt6-declarative qt6-svg qt6-multimedia \
+            layer-shell-qt kwindowsystem libevdev \
+            libpulse pipewire-pulse libkscreen spectacle \
+            kconfig kservice python python-dbus \
+            shellcheck namcap
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint shell and Python scripts
+        run: |
+          shellcheck \
+            scripts/kwindeck-toggle-gamemode \
+            scripts/kwindeck-gamemode-startup \
+            scripts/install.sh \
+            scripts/uninstall.sh \
+            tests/test-pacman-and-shortcuts.sh
+          python3 -m py_compile \
+            scripts/kwindeck-setup-shortcuts \
+            voice-dj/dj_agent.py
+
+      - name: Configure and build with CMake
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_SKIP_INSTALL_RPATH=ON \
+            -DKWINDECK_DEV_SOURCE_FALLBACK=OFF
+          cmake --build build
+
+      - name: Verify FHS staging install
+        run: |
+          DESTDIR="$PWD/stage" cmake --install build
+          test -x stage/usr/bin/kwindeck
+          test -x stage/usr/bin/kwindeck-toggle-gamemode
+          test -x stage/usr/bin/kwindeck-gamemode-startup
+          test -x stage/usr/bin/kwindeck-setup-shortcuts
+          test -f stage/usr/lib/systemd/user/kwindeck.service
+          test -f stage/usr/share/applications/kwindeck-dashboard.desktop
+          test -f stage/usr/share/applications/kwindeck-quick.desktop
+          test -f stage/usr/share/applications/kwindeck-toggle-gamemode.desktop
+          test -f stage/usr/share/kwindeck/autostart/kwindeck-gamemode.desktop
+          test -f stage/usr/share/kwindeck/sfx/nav.wav
+          test -f stage/usr/share/kwindeck/voice-dj/dj_agent.py
+          test -f stage/usr/share/licenses/kwindeck/LICENSE
+
+      - name: Verify .SRCINFO is in sync with PKGBUILD
+        run: |
+          useradd -m -s /bin/bash builder || true
+          mkdir -p /tmp/aur-srcinfo
+          cp packaging/aur/PKGBUILD packaging/aur/kwindeck-git.install /tmp/aur-srcinfo/
+          chown -R builder:builder /tmp/aur-srcinfo
+          su - builder -c "cd /tmp/aur-srcinfo && makepkg --printsrcinfo > .SRCINFO"
+          diff -u packaging/aur/.SRCINFO /tmp/aur-srcinfo/.SRCINFO
+
+      - name: Validate AUR PKGBUILD with makepkg and namcap
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$PWD"
+          rm -rf /tmp/aur-src /tmp/aur-test
+          git init --bare /tmp/aur-src
+          git push /tmp/aur-src HEAD:refs/heads/main --tags
+          git -C /tmp/aur-src symbolic-ref HEAD refs/heads/main
+          mkdir -p /tmp/aur-test
+          cp packaging/aur/PKGBUILD packaging/aur/kwindeck-git.install /tmp/aur-test/
+          sed -i "s|git+https://github.com/al4xdev/kwindeck.git|git+file:///tmp/aur-src|g" /tmp/aur-test/PKGBUILD
+          chown -R builder:builder /tmp/aur-src /tmp/aur-test
+          printf 'OPTIONS+=(!debug)\n' >> /etc/makepkg.conf
+          su - builder -c "cd /tmp/aur-test && makepkg --noconfirm"
+          namcap packaging/aur/PKGBUILD 2>&1 | tee /tmp/namcap-pkgbuild.log
+          namcap /tmp/aur-test/kwindeck-git-*.pkg.tar.zst 2>&1 | tee /tmp/namcap-pkg.log
+          if grep -q ' E: ' /tmp/namcap-pkgbuild.log /tmp/namcap-pkg.log; then
+            echo "namcap reported errors!"
+            exit 1
+          fi
+
+      - name: Test pacman install, shortcut backup/restore, and clean uninstall
+        run: |
+          set -euo pipefail
+          pkg=(/tmp/aur-test/kwindeck-git-*.pkg.tar.zst)
+          bash tests/test-pacman-and-shortcuts.sh "${pkg[0]}"
