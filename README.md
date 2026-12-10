@@ -95,7 +95,7 @@ Install the Qt6 / KDE Frameworks 6 build dependencies for your distro:
   ```bash
   sudo zypper install cmake ninja gcc-c++ pkgconf-pkg-config \
     qt6-base-devel qt6-wayland-devel qt6-declarative-devel \
-    qt6-svg-devel qt6-multimedia-devel qt6-tools-devel qt6-tools-linguist \
+    qt6-svg-devel qt6-multimedia-devel qt6-tools-devel qt6-tools-linguist qt6-linguist-devel \
     layer-shell-qt6-devel kf6-kwindowsystem-devel libevdev-devel \
     pulseaudio-utils kscreen6 spectacle kf6-kconfig kf6-kservice python3 python3-dbus-python
   ```
