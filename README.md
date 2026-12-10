@@ -46,10 +46,25 @@ Native console-style **Dashboard & Quick Panel** overlay for **KDE Plasma 6 (Way
 
 ## Installation
 
-### Arch Linux (AUR)
+### Arch Linux / CachyOS / EndeavourOS
+
+> [!NOTE]
+> AUR publishing (`yay -S kwindeck-git`) is temporarily pending while AUR new account registration is paused. In the meantime, you can install the pre-built Arch package from [GitHub Releases](https://github.com/al4xdev/kwindeck/releases/latest) or build directly with `makepkg`:
+
+**Option 1 — Pre-built Arch package (`.pkg.tar.zst`):**
+
+Download `kwindeck-git-*.pkg.tar.zst` from [Releases](https://github.com/al4xdev/kwindeck/releases/latest) and install with `pacman`:
 
 ```bash
-yay -S kwindeck-git
+sudo pacman -U kwindeck-git-*.pkg.tar.zst
+```
+
+**Option 2 — Build from the included `PKGBUILD`:**
+
+```bash
+git clone https://github.com/al4xdev/kwindeck.git
+cd kwindeck/packaging/aur
+makepkg -si
 ```
 
 Register KDE Plasma 6 global shortcuts (automatically backs up your existing bindings) and start the user service:
